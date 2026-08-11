@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use analytics_client::AnalyticsClient;
+use authentication_service::service::user::support_team::SupportTeam;
 use axum::extract::FromRef;
 use channels::{
     domain::{
@@ -140,6 +141,9 @@ pub(crate) struct ApiContext {
     pub stripe_price_id: String,
     /// Whether Gmail link consent requests the Google Calendar scope.
     pub calendar_scope_enabled: bool,
+    /// The support team seeded into each new user's support channel, or `None`
+    /// when this deployment has none configured (support channels off).
+    pub support_team: Option<Arc<SupportTeam>>,
 }
 
 env_var! {

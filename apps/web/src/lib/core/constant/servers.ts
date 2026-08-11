@@ -17,10 +17,16 @@ const serverHostLocal: Servers = {
 
 const devServerSuffix = import.meta.env.MODE === 'development' ? '-dev' : '';
 
+// A self-hosted deployment runs its own FusionAuth tenant, so the logout URL
+// (client id + tenant id included) has to be supplied rather than derived.
+const authLogoutOverride: string | undefined = import.meta.env
+  .VITE_AUTH_LOGOUT_URL;
+
 const authLogoutUrl =
-  import.meta.env.MODE === 'development'
+  authLogoutOverride ??
+  (import.meta.env.MODE === 'development'
     ? 'https://fusionauth-dev.macro.com/oauth2/logout?client_id=eb75fe7a-0ef1-4186-96d9-cc62cfb1d10c&tenantId=5e13f524-8d32-0454-81f8-061936256aa4'
-    : 'https://auth.macro.com/oauth2/logout?client_id=75409999-7dc4-4241-b73b-a51818c3a71c&tenantId=a3e53c3d-8d6a-3e92-d64c-fa3bf30a60be';
+    : 'https://auth.macro.com/oauth2/logout?client_id=75409999-7dc4-4241-b73b-a51818c3a71c&tenantId=a3e53c3d-8d6a-3e92-d64c-fa3bf30a60be');
 
 const serverHostRemote = {
   'auth-service': `https://auth-service${devServerSuffix}.macro.com`,
@@ -53,8 +59,15 @@ type Servers = Record<keyof typeof serverHostRemote, string>;
 // the static bundle Caddy serves works unchanged on any host that reaches the
 // proxy — localhost, a tunnel URL, a preview domain. (globalThis.location
 // exists in both windows and workers.)
-const rawLocalBackendOrigin: string | undefined = import.meta.env
-  .VITE_LOCAL_BACKEND_ORIGIN;
+//
+// VITE_BACKEND_ORIGIN is the same switch under a name that isn't a lie in a
+// self-hosted build (where the backend is a deployed origin, not a local one);
+// VITE_LOCAL_BACKEND_ORIGIN stays supported for the xtask stack and existing
+// tooling. Setting it makes the app talk to that origin in ANY build mode — a
+// production-mode bundle is otherwise hardwired to macro.com.
+const rawLocalBackendOrigin: string | undefined =
+  import.meta.env.VITE_BACKEND_ORIGIN ??
+  import.meta.env.VITE_LOCAL_BACKEND_ORIGIN;
 const proxyOrigin: string | undefined =
   rawLocalBackendOrigin === 'same-origin'
     ? globalThis.location?.origin
@@ -76,16 +89,20 @@ function resolveProxyOrigin(configured: string | undefined) {
   }
 }
 
+// Non-development builds still honor an explicit backend origin, so a
+// self-hosted `bun run build` can be pointed at its own deployment instead of
+// being pinned to macro.com. Unset (Macro's own builds) => serverHostRemote,
+// unchanged.
 export const SERVER_HOSTS: Servers =
   import.meta.env.MODE === 'development'
     ? selectLocalServers()
-    : serverHostRemote;
+    : (proxyServers() ?? serverHostRemote);
 
 function proxyServers(): Servers | undefined {
   if (!proxyOrigin || !wsProxyOrigin) return undefined;
   return {
     'auth-service': `${proxyOrigin}/auth`,
-    'auth-logout': serverHostLocal['auth-logout'],
+    'auth-logout': authLogoutOverride ?? serverHostLocal['auth-logout'],
     'pdf-service': serverHostLocal['pdf-service'], // no local container
     'document-storage-service': `${proxyOrigin}/dss`,
     'websocket-service': `${wsProxyOrigin}/websocket`,
@@ -166,6 +183,11 @@ function selectSyncServiceHost():
     };
   }
   if (import.meta.env.MODE !== 'development') {
+    // Self-hosted production build with its own backend origin: sync lives
+    // behind the same single origin as every other service.
+    if (proxyOrigin && wsProxyOrigin) {
+      return { worker: `${proxyOrigin}/sync`, ws: `${wsProxyOrigin}/sync` };
+    }
     return syncServiceHostRemote;
   }
   const selectedLocalServers: string = import.meta.env.VITE_LOCAL_SERVERS;

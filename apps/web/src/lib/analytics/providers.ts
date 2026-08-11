@@ -1,41 +1,60 @@
-import { GOOGLE_ADS_ID } from '@app/lib/analytics/googleConversions';
+import {
+  GA_MEASUREMENT_ID,
+  GOOGLE_ADS_ID,
+  GTM_CONTAINER_ID,
+  META_PIXEL_ID,
+} from '@app/lib/analytics/config';
 
+/**
+ * Load `gtag.js` and Google Tag Manager, for whichever of GA4 / Google Ads /
+ * GTM this build was given an id for. No ids configured (the self-hosted
+ * default) => nothing is injected and no request reaches googletagmanager.com.
+ */
 export const initializeGoogleAnalytics = () => {
-  const G_ID = 'G-52HPEL3FTV';
+  // One gtag.js load serves GA4 and Ads; bootstrap it with whichever id exists.
+  const bootstrapId = GA_MEASUREMENT_ID ?? GOOGLE_ADS_ID;
 
-  // Google Analytics
-  const gaScript = document.createElement('script');
-  gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${G_ID}`;
-  gaScript.async = true;
-  document.head.appendChild(gaScript);
+  if (bootstrapId) {
+    const gaScript = document.createElement('script');
+    gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${bootstrapId}`;
+    gaScript.async = true;
+    document.head.appendChild(gaScript);
 
-  // Registering the AW account on page load is what lets gtag pick up
-  // ?gclid=… from the URL into the _gcl_aw cookie, so subsequent
-  // gtag('event', 'conversion', ...) fires can be attributed to the ad click.
-  const gaInit = document.createElement('script');
-  gaInit.innerHTML = `
+    // Registering the AW account on page load is what lets gtag pick up
+    // ?gclid=… from the URL into the _gcl_aw cookie, so subsequent
+    // gtag('event', 'conversion', ...) fires can be attributed to the ad click.
+    const gaInit = document.createElement('script');
+    gaInit.innerHTML = `
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     gtag('js', new Date());
-    gtag('config', '${G_ID}', { send_page_view: false });
-    gtag('config', '${GOOGLE_ADS_ID}');
+    ${GA_MEASUREMENT_ID ? `gtag('config', '${GA_MEASUREMENT_ID}', { send_page_view: false });` : ''}
+    ${GOOGLE_ADS_ID ? `gtag('config', '${GOOGLE_ADS_ID}');` : ''}
   `;
-  document.head.appendChild(gaInit);
+    document.head.appendChild(gaInit);
+  }
 
   // Google Tag Manager
-  const gtmScript = document.createElement('script');
-  gtmScript.innerHTML = `
+  if (GTM_CONTAINER_ID) {
+    const gtmScript = document.createElement('script');
+    gtmScript.innerHTML = `
     (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
     new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
     j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-M58X7PJ8');
+    })(window,document,'script','dataLayer','${GTM_CONTAINER_ID}');
   `;
-  document.head.appendChild(gtmScript);
+    document.head.appendChild(gtmScript);
+  }
 };
 
+/**
+ * Load the Meta Pixel. No `VITE_META_PIXEL_ID` (the self-hosted default) =>
+ * nothing is injected and no request reaches connect.facebook.net.
+ */
 export const initializeMetaPixel = () => {
-  const PIXEL_ID = '639142540393286';
+  const PIXEL_ID = META_PIXEL_ID;
+  if (!PIXEL_ID) return;
 
   const fbqInit = document.createElement('script');
   fbqInit.innerHTML = `

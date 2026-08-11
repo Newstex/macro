@@ -29,11 +29,7 @@ use macro_user_id::{
 };
 use model::authentication::webhooks::{FusionAuthUserWebhook, User as FusionAuthWebhookUser};
 use model_entity::EntityType;
-use std::collections::HashSet;
 use teams::domain::team_repo::TeamService;
-
-/// Macro support team members added to every new user's support channel.
-const MACRO_SUPPORT_EMAILS: [&str; 3] = ["jacob@macro.com", "julia@macro.com", "teo@macro.com"];
 
 fn support_channel_name<T: AsRef<str>>(email: &Email<T>) -> String {
     format!("Macro Support x {}", email.local_part())
@@ -355,19 +351,28 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
     // Seed the starter documents (the "Macro how to guide" and the starter
     // tasks it links to, with the guide pinned to the new user's sidebar
     // favorites), then create a private support channel connecting the new
-    // user with the Macro support team and post the welcome script — which
+    // user with the configured support team and post the welcome script — which
     // mentions the guide, so seeding runs first. Fire-and-forget: neither a
     // failed seeding (retried, then skipped) nor a failed channel creation
     // may block user creation.
+    //
+    // No support team configured (`SUPPORT_CHANNEL_HOST` unset — the default,
+    // and what a self-hosted deployment gets) => seed the docs and stop; there
+    // is nobody to put in the channel.
     tokio::spawn({
         let document_storage_service_client = ctx.document_storage_service_client.clone();
         let channel_service = ctx.channel_service.clone();
         let favorites_service = ctx.favorites_service.clone();
+        let support_team = ctx.support_team.clone();
         let user_id = user_id.clone();
         let email = email.clone();
         let support_channel_name = support_channel_name.clone();
         async move {
             initialize_starter_docs_with_retries(&document_storage_service_client, &user_id).await;
+
+            let Some(support_team) = support_team else {
+                return;
+            };
 
             let owner_id = match MacroUserIdStr::try_from(user_id) {
                 Ok(owner_id) => owner_id,
@@ -377,17 +382,7 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
                 }
             };
 
-            let participants = match MACRO_SUPPORT_EMAILS
-                .into_iter()
-                .map(MacroUserIdStr::try_from_email)
-                .collect::<Result<HashSet<_>, _>>()
-            {
-                Ok(participants) => participants,
-                Err(e) => {
-                    tracing::error!(error=?e, "unable to parse support user ids for support channel");
-                    return;
-                }
-            };
+            let participants = support_team.participants();
 
             let channel = match channel_service
                 .create_channel(
@@ -418,9 +413,14 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
                 tracing::error!(error=?e, channel_id=%channel.id, %email, "failed to favorite Macro support channel");
             }
 
-            let _ = post_support_channel_welcome(channel_service.as_ref(), &channel.id, owner_id)
-                .await
-                .inspect_err(|e| {
+            let _ = post_support_channel_welcome(
+                channel_service.as_ref(),
+                &channel.id,
+                owner_id,
+                &support_team,
+            )
+            .await
+            .inspect_err(|e| {
                 tracing::error!(error=?e, channel_id=%channel.id, %email, "failed to post Macro support welcome message");
             });
         }

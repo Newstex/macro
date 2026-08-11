@@ -154,6 +154,44 @@ normal full init. `just stack snapshot` shows the current key; `--no-snapshot`
 opts out. This is also what makes Fly previews boot fast — CI bakes the
 snapshot into the preview image (see `infra/preview/README.md`).
 
+## Self-Hosted Deployments
+
+A self-hosted deployment is the headless stack pointed at your own
+infrastructure. Two classes of configuration are Macro-specific and default to
+**off** rather than to Macro's own accounts, so an unconfigured deployment
+neither reports to Macro nor seeds Macro staff into your users' data.
+
+**Third-party analytics** — none of it is compiled into the bundle. Each
+provider loads only if this build was given its id, so an unset value means the
+script is never injected and no request reaches the vendor
+(`apps/web/src/lib/analytics/config.ts`):
+
+| Variable                 | Provider                     |
+| ------------------------ | ---------------------------- |
+| `VITE_GA_MEASUREMENT_ID` | Google Analytics 4           |
+| `VITE_GTM_CONTAINER_ID`  | Google Tag Manager           |
+| `VITE_GOOGLE_ADS_ID`     | Google Ads conversions       |
+| `VITE_META_PIXEL_ID`     | Meta Pixel                   |
+| `VITE_POSTHOG_API_KEY`   | PostHog (incl. session replay) |
+| `VITE_OTEL_EXPORTER_URL` | Browser OpenTelemetry traces |
+
+**Backend endpoints** — a production-mode bundle used to be hardwired to
+`*.macro.com`. Set `VITE_BACKEND_ORIGIN` to your single backend origin (the
+Caddy proxy in front of the services, or `same-origin` to resolve it from
+wherever the bundle is served) and every service call, websocket, and sync
+connection follows it. `VITE_AUTH_LOGOUT_URL` points logout at your own
+FusionAuth tenant; server side, set `ENVIRONMENT` explicitly and use
+`OVERRIDE_*_URL` for each service (see `crates/macro_service_urls`) — leaving
+`ENVIRONMENT` unset falls back to `prod`, which resolves to Macro's hosts and
+logs a warning saying so.
+
+**Support channels** — new users get a private support channel seeded with the
+accounts named by `SUPPORT_CHANNEL_HOST` (`email[:label]`, the account that
+posts the welcome message) and `SUPPORT_CHANNEL_MEMBERS` (comma-separated
+`email[:label]`). With `SUPPORT_CHANNEL_HOST` unset, no support channel is
+created at all. Macro user ids are derived from the email address, so these must
+be accounts on *your* instance.
+
 ## Common Commands
 
 Run local binaries against shared dev resources instead of a fully local stack:

@@ -9,12 +9,10 @@ use mention_utils::serialize::user_mention;
 use rootcause::{Report, prelude::ResultExt};
 use uuid::Uuid;
 
+use super::support_team::{SupportMember, SupportTeam};
+
 #[cfg(test)]
 mod test;
-
-const JACOB_EMAIL: &str = "jacob@macro.com";
-const JULIA_EMAIL: &str = "julia@macro.com";
-const TEO_EMAIL: &str = "teo@macro.com";
 
 /// The channel operation required to post a new user's welcome messages.
 pub trait SupportChannelMessageGateway: Send + Sync + 'static {
@@ -45,44 +43,56 @@ where
     }
 }
 
-fn support_user(email: &str) -> Result<MacroUserIdStr<'static>, Report> {
-    Ok(MacroUserIdStr::try_from_email(email)
-        .context_with(|| format!("invalid Macro support user email: {email}"))?)
+/// `me (julia)` for the host, `<mention> (ceo)` for everyone else — the label is
+/// omitted entirely when the deployment did not configure one.
+fn labelled(rendered: String, member: &SupportMember) -> String {
+    match &member.label {
+        Some(label) => format!("{rendered} ({label})"),
+        None => rendered,
+    }
 }
 
-/// Post Julia's welcome message in a newly created support channel.
+/// Post the support host's welcome message in a newly created support channel.
+///
+/// `team` is the configured [`SupportTeam`] (see that module for why it is
+/// configuration rather than constants); its host is the sender, and its other
+/// members are named in the copy.
 pub async fn post_support_channel_welcome(
     gateway: &impl SupportChannelMessageGateway,
     channel_id: &str,
     new_user: MacroUserIdStr<'static>,
+    team: &SupportTeam,
 ) -> Result<(), Report> {
     let channel_id =
         Uuid::parse_str(channel_id).context("support channel returned an invalid id")?;
-    let jacob = support_user(JACOB_EMAIL)?;
-    let julia = support_user(JULIA_EMAIL)?;
-    let teo = support_user(TEO_EMAIL)?;
 
     let new_user_mention = user_mention(&new_user)?;
+
+    // "<jacob> (ceo) and <teo> (cto) and me (julia)"
+    let mut parties = Vec::with_capacity(team.members.len() + 1);
+    for member in &team.members {
+        parties.push(labelled(user_mention(&member.user_id)?, member));
+    }
+    parties.push(labelled("me".to_string(), &team.host));
+    let parties = parties.join(" and ");
 
     let welcome = format!(
         "Hey {new_user_mention},\n\
 \n\
 Welcome to Macro, we're excited for you to try it out.\n\
 \n\
-This is your own personal support Channel, with {} (ceo) and {} (cto) and me (julia).\n\
+This is your own personal support Channel, with {parties}.\n\
 \n\
 If you have any feedback or find any bugs let us know here.",
-        user_mention(&jacob)?,
-        user_mention(&teo)?,
     );
-    // Keep Jacob and Teo visually mentioned without tracking them: tracked
-    // mentions would notify them on every signup. Julia is the sender, so the
-    // channel notification policy excludes her automatically.
+    // Keep the other support members visually mentioned without tracking them:
+    // tracked mentions would notify them on every signup. The host is the
+    // sender, so the channel notification policy excludes them automatically.
     let mentions = [&new_user].into_iter().map(SimpleMention::user).collect();
 
     gateway
         .post_message(
-            Sender::new_from_user(julia),
+            Sender::new_from_user(team.host.user_id.clone()),
             channel_id,
             PostMessageRequest {
                 content: welcome,

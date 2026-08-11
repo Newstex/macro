@@ -44,6 +44,11 @@ maybe_env_vars! {
     pub struct PosthogApiKey;
     pub struct PosthogHost;
     pub struct LoopsApiKey;
+    /// `email[:label]` of the account that greets new users in their support
+    /// channel. Unset disables support channels entirely.
+    pub struct SupportChannelHost;
+    /// Comma-separated `email[:label]` entries added alongside the host.
+    pub struct SupportChannelMembers;
 }
 
 /// The configuration parameters for the application.
@@ -118,6 +123,14 @@ pub struct Config {
     pub internal_api_key: InternalApiKey,
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
     pub kafka_brokers: KafkaBrokers,
+    /// The account that greets a new user in their support channel, as
+    /// `email[:label]` (optional). Unset means new users get no support channel:
+    /// the accounts seeded into it are deployment-specific, and Macro's own
+    /// staff must not end up in a self-hosted instance's private channels.
+    pub support_channel_host: SupportChannelHost,
+    /// Comma-separated `email[:label]` entries added to each new user's support
+    /// channel alongside the host (optional). Requires `SUPPORT_CHANNEL_HOST`.
+    pub support_channel_members: SupportChannelMembers,
     /// Whether Gmail link consent requests the Google Calendar scope. Off by
     /// default so deployed environments don't ask users for a scope the
     /// calendar feature isn't using yet.

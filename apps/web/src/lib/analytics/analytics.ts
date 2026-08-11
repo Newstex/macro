@@ -1,5 +1,11 @@
 import type { AppEventNames, AppEvents } from '@app/lib/analytics/app-events';
 import {
+  GA_MEASUREMENT_ID,
+  GTAG_ENABLED,
+  META_PIXEL_ENABLED,
+  META_PIXEL_ID,
+} from '@app/lib/analytics/config';
+import {
   type GoogleConversionAction,
   googleConversionSendTo,
 } from '@app/lib/analytics/googleConversions';
@@ -70,8 +76,6 @@ interface PageViewOptions {
   /** Override the page location/URL (defaults to window.location.href) */
   location?: string;
 }
-
-const GA_ID = 'G-52HPEL3FTV';
 
 // Meta Pixel distinguishes standard events (fbq('track', ...)) from custom
 // events (fbq('trackCustom', ...)). Calling `track` with a non-standard name
@@ -193,9 +197,11 @@ const createAnalytics = () => {
     try {
       match(provider)
         .with('ga', () => {
+          if (!GTAG_ENABLED) return;
           gtag('event', event, enriched);
         })
         .with('meta-pixel', () => {
+          if (!META_PIXEL_ENABLED) return;
           const fbqMethod = META_STANDARD_EVENTS.has(event)
             ? 'track'
             : 'trackCustom';
@@ -275,9 +281,12 @@ const createAnalytics = () => {
   ) => {
     if (disabled) return;
 
+    const sendTo = googleConversionSendTo(action);
+    if (!sendTo) return;
+
     try {
       gtag('event', 'conversion', {
-        send_to: googleConversionSendTo(action),
+        send_to: sendTo,
         ...data,
       });
     } catch (e) {
@@ -289,16 +298,23 @@ const createAnalytics = () => {
     if (disabled) return;
 
     try {
-      gtag('config', GA_ID, {
-        user_id: userID,
-        ...(info.email && { email: info.email }),
-        ...(info.os && { os: info.os }),
-      });
+      // Both of these hand the user's email address to a third party (GA in
+      // cleartext, Meta hashed by fbevents.js), so they run only when this
+      // build was configured with that vendor's id.
+      if (GA_MEASUREMENT_ID) {
+        gtag('config', GA_MEASUREMENT_ID, {
+          user_id: userID,
+          ...(info.email && { email: info.email }),
+          ...(info.os && { os: info.os }),
+        });
+      }
 
-      fbq('init', '639142540393286', {
-        external_id: userID,
-        em: info.email,
-      });
+      if (META_PIXEL_ID) {
+        fbq('init', META_PIXEL_ID, {
+          external_id: userID,
+          em: info.email,
+        });
+      }
 
       posthog.identify(userID, { ...info });
     } catch (e) {
@@ -323,7 +339,9 @@ const createAnalytics = () => {
     if (disabled) return;
 
     try {
-      gtag('config', GA_ID, { user_id: undefined });
+      if (GA_MEASUREMENT_ID) {
+        gtag('config', GA_MEASUREMENT_ID, { user_id: undefined });
+      }
 
       posthog.unregister(PLAN_TIER_AT_EVENT_PROPERTY);
       posthog.unregister(HAS_PAID_ACCESS_AT_EVENT_PROPERTY);
@@ -342,19 +360,23 @@ const createAnalytics = () => {
     const environment = getEnvironment();
 
     try {
-      gtag('event', 'page_view', {
-        [DEVICE_PROPERTY]: deviceType,
-        [ENVIRONMENT_PROPERTY]: environment,
-        page_title: pageTitle,
-        page_location: pageLocation,
-        page_path: pagePath,
-      });
+      if (GTAG_ENABLED) {
+        gtag('event', 'page_view', {
+          [DEVICE_PROPERTY]: deviceType,
+          [ENVIRONMENT_PROPERTY]: environment,
+          page_title: pageTitle,
+          page_location: pageLocation,
+          page_path: pagePath,
+        });
+      }
 
-      fbq('track', 'PageView', {
-        [DEVICE_PROPERTY]: deviceType,
-        [ENVIRONMENT_PROPERTY]: environment,
-        content_name: pageTitle,
-      });
+      if (META_PIXEL_ENABLED) {
+        fbq('track', 'PageView', {
+          [DEVICE_PROPERTY]: deviceType,
+          [ENVIRONMENT_PROPERTY]: environment,
+          content_name: pageTitle,
+        });
+      }
 
       posthog.capture('$pageview', {
         [DEVICE_PROPERTY]: deviceType,

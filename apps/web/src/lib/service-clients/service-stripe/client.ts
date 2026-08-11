@@ -1,3 +1,4 @@
+import { GA_MEASUREMENT_ID } from '@app/lib/analytics/config';
 import { registerClient } from '@core/util/mockClient';
 import { authServiceClient } from '@service-auth/client';
 
@@ -18,14 +19,14 @@ function getMetaIds(): { fbp: string | undefined; fbc: string | undefined } {
  */
 function getGaClientId(): Promise<string | undefined> {
   return new Promise((resolve) => {
-    if (typeof gtag !== 'function') {
+    if (typeof gtag !== 'function' || !GA_MEASUREMENT_ID) {
       resolve(undefined);
       return;
     }
 
     const timeout = setTimeout(() => resolve(undefined), 500);
 
-    gtag('get', 'G-52HPEL3FTV', 'client_id', (clientId: string) => {
+    gtag('get', GA_MEASUREMENT_ID, 'client_id', (clientId: string) => {
       clearTimeout(timeout);
       resolve(clientId);
     });

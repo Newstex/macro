@@ -118,12 +118,23 @@ fn checkout() -> Step<Use> {
 }
 
 /// Build identical across dev/prod up to `MODE` (`just build-<env>`).
+///
+/// The Google/Meta ids are injected here rather than compiled into the source:
+/// they are Macro's own marketing properties, so a build that does not get them
+/// (a self-hosted deployment, a fork's CI, `cargo x stack up`) loads no
+/// third-party tracker at all. See `apps/web/src/lib/analytics/config.ts`. They
+/// are public ids, not secrets — literals keep the wiring visible in the
+/// generated workflow.
 fn build() -> Step<Run> {
     Step::new("Build")
         .run("just build-${{ inputs.environment }}")
         .working_directory(xtask_paths::repo_dir!("apps/web"))
         .add_env(Env::new("VITE_SEGMENT_WRITE_KEY", vars::SEGMENT_WRITE_KEY))
         .add_env(Env::new("VITE_POSTHOG_API_KEY", vars::POSTHOG_API_KEY))
+        .add_env(Env::new("VITE_GA_MEASUREMENT_ID", "G-52HPEL3FTV"))
+        .add_env(Env::new("VITE_GTM_CONTAINER_ID", "GTM-M58X7PJ8"))
+        .add_env(Env::new("VITE_GOOGLE_ADS_ID", "AW-11035820781"))
+        .add_env(Env::new("VITE_META_PIXEL_ID", "639142540393286"))
         .add_env(Env::new(
             "VITE_OTEL_EXPORTER_URL",
             "${{ inputs.environment == 'prod' && 'https://macro-prox-prod.macroverse.workers.dev/i/otlp/v1/traces' || 'https://macro-prox-dev.macroverse.workers.dev/i/otlp/v1/traces' }}",
