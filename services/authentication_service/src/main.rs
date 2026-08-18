@@ -3,6 +3,7 @@ use analytics_client::{
     AnalyticsClient, AnalyticsClientConfig, GoogleAnalyticsConfig, MetaConfig, PostHogConfig,
 };
 use anyhow::{Context, anyhow};
+use authentication_service::service::user::support_team::SupportTeam;
 use channels::{
     domain::{
         service::ChannelServiceImpl,
@@ -293,6 +294,22 @@ async fn main() -> anyhow::Result<()> {
     };
     tracing::trace!("initialized loops client");
 
+    // Resolve the support team up front so a bad SUPPORT_CHANNEL_* value fails
+    // startup instead of every signup. Unset (the default, and what a
+    // self-hosted deployment gets) => new users get no support channel.
+    let support_team = SupportTeam::from_config(
+        config.support_channel_host.value(),
+        config.support_channel_members.value(),
+    )
+    .map_err(|e| anyhow!("invalid support channel configuration: {e:?}"))?;
+    match &support_team {
+        Some(team) => tracing::info!(
+            members = team.members.len() + 1,
+            "configuring new-user support channels"
+        ),
+        None => tracing::info!("SUPPORT_CHANNEL_HOST unset; new-user support channels disabled"),
+    }
+
     let user_roles_and_permissions_macro_db = MacroDB::new(db.clone());
 
     let user_roles_and_permissions_service = UserRolesAndPermissionsServiceImpl::new(
@@ -411,6 +428,7 @@ async fn main() -> anyhow::Result<()> {
             environment: config.environment,
             rate_limit_service: rate_limit,
             calendar_scope_enabled: config.calendar_scope_enabled,
+            support_team: support_team.map(Arc::new),
             jwt_args,
             authorization_state,
             token_context: MacroApiTokenContext {

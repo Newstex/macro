@@ -48,8 +48,29 @@ impl Environment {
     }
 
     /// attempt to create a new [Environment] falling back to prod if we fail to construct
+    ///
+    /// The fallback is loud (once per process): `Production` makes every
+    /// [`macro_service_urls`](https://docs.rs/macro_service_urls) lookup resolve
+    /// to `*.macro.com`, so a deployment that simply forgot to set `ENVIRONMENT`
+    /// — a self-hosted instance, a one-off container — silently points itself at
+    /// Macro's infrastructure. Warn so it shows up in the first page of logs
+    /// instead of as puzzling cross-origin failures later.
     pub fn new_or_prod() -> Self {
-        Self::new_from_env().unwrap_or(Environment::Production)
+        match Self::new_from_env() {
+            Ok(environment) => environment,
+            Err(e) => {
+                static WARNED: std::sync::Once = std::sync::Once::new();
+                WARNED.call_once(|| {
+                    tracing::warn!(
+                        error = ?e,
+                        "ENVIRONMENT is unset or unrecognized; defaulting to `prod`, which \
+                         resolves service URLs to *.macro.com. Set ENVIRONMENT (prod/dev/local) \
+                         explicitly, and OVERRIDE_*_URL for a self-hosted deployment."
+                    );
+                });
+                Environment::Production
+            }
+        }
     }
 
     /// Convert the environment variable into a doppler slug

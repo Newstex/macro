@@ -13,8 +13,7 @@
  * shared with `leadValues.ts` for now; rebalance there.
  */
 
-/** Google Ads account ID (the `AW-...` prefix). */
-export const GOOGLE_ADS_ID = 'AW-11035820781';
+import { GOOGLE_ADS_ID } from '@app/lib/analytics/config';
 
 /**
  * Per-action conversion labels from the Ads UI.
@@ -32,5 +31,13 @@ export const GOOGLE_CONVERSION_LABELS = {
 
 export type GoogleConversionAction = keyof typeof GOOGLE_CONVERSION_LABELS;
 
-export const googleConversionSendTo = (action: GoogleConversionAction) =>
-  `${GOOGLE_ADS_ID}/${GOOGLE_CONVERSION_LABELS[action]}`;
+/**
+ * The `send_to` target for a conversion action, or `undefined` when this build
+ * has no `VITE_GOOGLE_ADS_ID` — a self-hosted deployment fires no conversions.
+ */
+export const googleConversionSendTo = (
+  action: GoogleConversionAction
+): string | undefined =>
+  GOOGLE_ADS_ID
+    ? `${GOOGLE_ADS_ID}/${GOOGLE_CONVERSION_LABELS[action]}`
+    : undefined;

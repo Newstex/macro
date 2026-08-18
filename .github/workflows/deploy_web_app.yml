@@ -64,6 +64,10 @@ jobs:
       env:
         VITE_SEGMENT_WRITE_KEY: ${{ secrets.SEGMENT_WRITE_KEY }}
         VITE_POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+        VITE_GA_MEASUREMENT_ID: G-52HPEL3FTV
+        VITE_GTM_CONTAINER_ID: GTM-M58X7PJ8
+        VITE_GOOGLE_ADS_ID: AW-11035820781
+        VITE_META_PIXEL_ID: '639142540393286'
         VITE_OTEL_EXPORTER_URL: ${{ inputs.environment == 'prod' && 'https://macro-prox-prod.macroverse.workers.dev/i/otlp/v1/traces' || 'https://macro-prox-dev.macroverse.workers.dev/i/otlp/v1/traces' }}
         VITE_OTEL_ENV: ${{ inputs.environment == 'prod' && 'prod' || 'development' }}
       working-directory: apps/web
